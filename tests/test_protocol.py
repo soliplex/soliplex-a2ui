@@ -117,6 +117,7 @@ def test_apply_user_action_without_action(forwarded_props):
 def test_apply_user_action_skips_message_already_sent(field):
     action = {"a2uiAction": {"userAction": USER_ACTION}}
     sent = soliplex_a2ui.apply_user_action(_run_input(action)).messages[-1]
+    assert isinstance(sent, agui_core.UserMessage)
     echoed = agui_core.UserMessage(
         id=sent.id if field == "id" else "client-id",
         name=sent.name if field == "name" else None,
