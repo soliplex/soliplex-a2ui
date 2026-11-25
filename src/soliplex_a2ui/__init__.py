@@ -72,7 +72,7 @@ def apply_user_action(
         id=message_id,
         name=name,
         content=USER_ACTION_PREFIX
-        + json.dumps(user_action, separators=(",", ":")),
+        + json.dumps(user_action, separators=(",", ":"), ensure_ascii=False),
     )
     return run_input.model_copy(
         update={"messages": [*run_input.messages, message]},

@@ -108,8 +108,9 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
     """Give an agent a 'generate_a2ui' tool that shows a surface
 
     The generating agent runs on 'model', or on the calling agent's model
-    when 'model' is not set, and shares the calling run's usage and usage
-    limits. It retries invalid layouts up to 'max_retries' times.
+    and model settings when 'model' is not set, and shares the calling
+    run's usage and usage limits. It retries invalid layouts up to
+    'max_retries' times.
     """
 
     model: ai_models.Model | str | None = None
@@ -172,10 +173,16 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
                 raise ai_exc.ModelRetry("\n".join(errors))
             return layout
 
-        prompt = f"{description}\n\nData model:\n{json.dumps(data)}"
+        data_json = json.dumps(data, ensure_ascii=False)
+        prompt = f"{description}\n\nData model:\n{data_json}"
+        # The calling run's settings belong to its model, not to 'model'.
+        model_settings = ctx.model_settings if self.model is None else None
         try:
             result = await agent.run(
                 prompt,
+                # '_generating_model' rejects a realtime run, so these are
+                # never 'RealtimeModelSettings'.
+                model_settings=model_settings,  # ty: ignore[invalid-argument-type]
                 usage=ctx.usage,
                 usage_limits=ctx.usage_limits,
             )
