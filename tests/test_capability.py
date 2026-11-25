@@ -172,10 +172,12 @@ class _Generator:
     def __init__(self, *responses):
         self.responses = responses
         self.calls = []
+        self.infos = []
 
     def __call__(self, messages, info):
         response = self.responses[len(self.calls)]
         self.calls.append(messages)
+        self.infos.append(info)
         return response(info)
 
 
@@ -238,6 +240,34 @@ async def test_generate_a2ui_paints_surface():
     ]
     assert "a person card" in prompt.content
     assert json.dumps(DATA) in prompt.content
+
+
+async def test_generate_a2ui_prompt_keeps_non_ascii_data():
+    generator = _Generator(_valid)
+    agent = Agent(
+        _room_model(generator, room_data={"person": {"name": "Γιώργης"}}),
+        capabilities=[a2ui_capability.A2UICapability()],
+    )
+
+    await agent.run("show Γιώργης")
+
+    (prompt,) = [
+        p
+        for p in generator.calls[0][0].parts
+        if isinstance(p, ai_messages.UserPromptPart)
+    ]
+    assert '{"person": {"name": "Γιώργης"}}' in prompt.content
+
+
+async def test_generate_a2ui_uses_room_model_settings():
+    generator = _Generator(_valid)
+
+    await _agent(generator).run(
+        "show Ada", model_settings={"temperature": 0.25}
+    )
+
+    (info,) = generator.infos
+    assert info.model_settings == {"temperature": 0.25}
 
 
 async def test_generating_agent_instructions_carry_catalog():
@@ -340,6 +370,19 @@ async def test_generate_a2ui_uses_configured_model():
     assert _tool_return(result).metadata is not None
     assert len(generator.calls) == 1
     assert room_generator.calls == []
+
+
+async def test_generate_a2ui_configured_model_ignores_room_settings():
+    generator = _Generator(_valid)
+    capability = a2ui_capability.A2UICapability(
+        model=ai_function.FunctionModel(generator)
+    )
+    agent = Agent(_room_model(_Generator()), capabilities=[capability])
+
+    await agent.run("show Ada", model_settings={"temperature": 0.25})
+
+    (info,) = generator.infos
+    assert not info.model_settings
 
 
 def test_generating_model_requires_request_response_model():

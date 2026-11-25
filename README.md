@@ -34,8 +34,8 @@ agent = Agent("openai:gpt-5", capabilities=[A2UICapability()])
   An invalid layout is retried up to `max_retries` times (default 3);
   after that the tool paints nothing and tells the agent why.
 - The generating agent runs on `model`, or on the calling agent's model
-  when `model` is not set, and counts towards the calling run's usage and
-  usage limits.
+  and model settings when `model` is not set, and counts towards the
+  calling run's usage and usage limits.
 - The tool returns the surface as an `a2ui-surface` activity in
   `ToolReturn.metadata`.
 

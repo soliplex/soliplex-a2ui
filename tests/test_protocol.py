@@ -84,6 +84,18 @@ def test_apply_user_action_appends_user_message():
     assert run_input.messages == [earlier]
 
 
+def test_apply_user_action_keeps_non_ascii_text():
+    action = {"name": "submit", "context": {"name": "Γιώργης"}}
+    run_input = _run_input({"a2uiAction": {"userAction": action}})
+
+    (action_message,) = soliplex_a2ui.apply_user_action(run_input).messages
+
+    # What '@ag-ui/a2ui-middleware' sends, through 'JSON.stringify'.
+    assert action_message.content == (
+        'A2UI user action:\n{"name":"submit","context":{"name":"Γιώργης"}}'
+    )
+
+
 @pytest.mark.parametrize(
     "forwarded_props",
     [
