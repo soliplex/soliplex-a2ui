@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/ggozad/soliplex-a2ui"
+Repository = "https://github.com/soliplex/soliplex-a2ui"
 
 [dependency-groups]
 dev = [
