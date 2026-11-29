@@ -280,6 +280,22 @@ async def test_generating_agent_instructions_carry_catalog():
     assert '"TextField"' in request.instructions
 
 
+async def test_calling_agent_instructions_explain_user_actions():
+    generator = _Generator(_valid)
+
+    result = await _agent(generator).run("show Ada")
+
+    room_request = result.all_messages()[0]
+    assert a2ui_capability.AGENT_INSTRUCTIONS in room_request.instructions
+    assert '"A2UI user action:"' in a2ui_capability.AGENT_INSTRUCTIONS
+    # The generating agent writes layouts; it never reads an action.
+    generating_request = generator.calls[0][0]
+    assert (
+        a2ui_capability.AGENT_INSTRUCTIONS
+        not in generating_request.instructions
+    )
+
+
 def test_generating_instructions_explain_agent_actions():
     """A submit button must send an event to the agent, not open a URL.
 

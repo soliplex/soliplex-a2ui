@@ -31,6 +31,17 @@ DEFAULT_MAX_RETRIES = 3
 _OUTPUT_RETRIES_EXHAUSTED = "Exceeded maximum output retries"
 
 _CATALOG = BasicCatalog(PROTOCOL_VERSION)
+# For the calling agent, so a room's prompt need not explain the protocol.
+AGENT_INSTRUCTIONS = (
+    "The 'generate_a2ui' tool shows the user an interface: a card, a "
+    "table, a form. Its result names the surface it showed.\n"
+    "When the user acts on a surface, for instance by pressing its "
+    "button, you receive a user message starting with "
+    f'"{soliplex_a2ui.USER_ACTION_PREFIX.rstrip()}", followed by JSON: '
+    "'name' is the action, 'surfaceId' the surface it came from, and "
+    "'context' the values the user submitted. Treat it as the user's "
+    "answer to that surface."
+)
 GENERATING_INSTRUCTIONS = (
     "You design A2UI user interfaces. Given a description and a data "
     "model, return the components of one surface, as a flat list in the "
@@ -115,6 +126,9 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
 
     model: ai_models.Model | str | None = None
     max_retries: int = DEFAULT_MAX_RETRIES
+
+    def get_instructions(self) -> str:
+        return AGENT_INSTRUCTIONS
 
     def get_toolset(self) -> ai_toolsets.FunctionToolset[typing.Any]:
         async def generate_a2ui(

@@ -38,6 +38,9 @@ agent = Agent("openai:gpt-5", capabilities=[A2UICapability()])
   calling run's usage and usage limits.
 - The tool returns the surface as an `a2ui-surface` activity in
   `ToolReturn.metadata`.
+- The capability adds instructions to the calling agent's system prompt
+  that explain the `A2UI user action:` message a click sends, so a
+  room's own prompt only needs to say when to show a surface.
 
 ## Web harness
 
