@@ -73,7 +73,7 @@ def test_apply_user_action_appends_user_message():
     assert action_message.id == f"a2ui-action-user-{digest.hex()}"
     exp_suffix = base64.urlsafe_b64encode(digest).decode().rstrip("=")
     assert action_message.name == f"a2ui_action_context_{exp_suffix}"
-    # The pattern '@ag-ui/a2ui-middleware' recognises action messages by.
+    # '@ag-ui/a2ui-middleware' recognises action messages by this pattern.
     assert re.fullmatch(
         r"a2ui_action_context_[A-Za-z0-9_-]{43}", action_message.name
     )
