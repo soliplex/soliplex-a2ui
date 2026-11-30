@@ -1,8 +1,7 @@
 """A2UI surfaces over AG-UI
 
-Wire conventions follow `@ag-ui/a2ui-middleware`, so renderers built for it
-read these payloads unchanged: a surface travels as an `a2ui-surface`
-activity, and a user action comes back in
+Payloads follow the wire format of `@ag-ui/a2ui-middleware`: a surface
+travels as an `a2ui-surface` activity, and a user action arrives in
 `forwardedProps.a2uiAction.userAction`.
 """
 

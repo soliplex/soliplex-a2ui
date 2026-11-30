@@ -1,7 +1,7 @@
 """A capability that lets an agent show generated A2UI surfaces
 
-The calling agent describes a surface and passes its data; a separate
-generating agent, which alone holds the catalog, writes the components.
+The calling agent describes a surface and passes its data. A separate
+generating agent writes the components, and only it holds the catalog.
 The data reaches the client exactly as the calling agent passed it.
 """
 
@@ -31,14 +31,24 @@ DEFAULT_MAX_RETRIES = 3
 _OUTPUT_RETRIES_EXHAUSTED = "Exceeded maximum output retries"
 
 _CATALOG = BasicCatalog(PROTOCOL_VERSION)
+AGENT_INSTRUCTIONS = (
+    "The 'generate_a2ui' tool shows the user an interface: a card, a "
+    "list, a form.\n"
+    "When the user acts on an interface, for instance by pressing a "
+    "button, you receive a user message starting with "
+    f'"{soliplex_a2ui.USER_ACTION_PREFIX.rstrip()}", followed by JSON. '
+    "In it, 'name' is the action, 'surfaceId' is the surface it came "
+    "from, and 'context' holds the submitted values. Treat it as the "
+    "user's answer to that surface."
+)
 GENERATING_INSTRUCTIONS = (
     "You design A2UI user interfaces. Given a description and a data "
     "model, return the components of one surface, as a flat list in the "
     f"A2UI {PROTOCOL_VERSION} format of the catalog below.\n"
-    "- One component has the id 'root'; every other component is reached "
+    "- One component has the id 'root'. Every other component is reached "
     "from it through 'child' or 'children'.\n"
     "- Show values from the data model by binding to them with a JSON "
-    'pointer, e.g. {"@path": "/title"}; never copy values into the '
+    'pointer, e.g. {"@path": "/title"}. Never copy values into the '
     "components.\n"
     "- To repeat a component for each item of a list in the data model, "
     'give its parent "children": {"path": "/items", "componentId": '
@@ -46,14 +56,14 @@ GENERATING_INSTRUCTIONS = (
     'with paths that do not start with "/", e.g. {"@path": "name"}: a '
     'path starting with "/" reads from the root of the data model, not '
     "from the item.\n"
-    "- Bind an input to a path the data model does not have when the user "
-    "is to fill it in.\n"
+    "- When the user is to fill in an input, bind it to a path missing "
+    "from the data model.\n"
     "- A button that sends something back (submit, choose, confirm) has "
     '"action": {"event": {"name": "<verb>", "context": {...}}}, where '
-    '"context" binds each value the agent needs, e.g. '
+    '"context" binds each value to send to the agent, e.g. '
     '{"title": {"@path": "/title"}}. The click reaches the agent with '
     'those values. Use "openUrl" only to open a real web address.\n'
-    "- Use only components and properties the catalog defines.\n\n"
+    "- Use only the components and properties defined in the catalog.\n\n"
     f"Catalog:\n{json.dumps(_CATALOG.to_json())}"
 )
 
@@ -63,7 +73,7 @@ class NoGeneratingModel(ai_exc.UserError):
         self.model = model
         super().__init__(
             f"The calling agent's model {model!r} cannot run the generating "
-            "agent; set 'model' on A2UICapability"
+            "agent. Set 'model' on A2UICapability."
         )
 
 
@@ -116,6 +126,9 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
     model: ai_models.Model | str | None = None
     max_retries: int = DEFAULT_MAX_RETRIES
 
+    def get_instructions(self) -> str:
+        return AGENT_INSTRUCTIONS
+
     def get_toolset(self) -> ai_toolsets.FunctionToolset[typing.Any]:
         async def generate_a2ui(
             ctx: RunContext[typing.Any],
@@ -130,9 +143,6 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
                 data: The values the interface shows, as a JSON object.
                     They reach the user unchanged. Leave out what the user
                     is to fill in.
-
-            When the user acts on the interface, the action arrives as a
-            user message starting with "A2UI user action:".
             """
             return await self._generate(ctx, description, data)
 
@@ -187,9 +197,9 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
                 usage_limits=ctx.usage_limits,
             )
         except ai_exc.UnexpectedModelBehavior as exc:
-            # pydantic-ai has no exception of its own for exhausted output
-            # retries; its message is the only mark. Any other message is
-            # a model or provider failure.
+            # pydantic-ai raises no dedicated exception for exhausted output
+            # retries. Only the message tells them apart from a model or
+            # provider failure.
             if not exc.message.startswith(_OUTPUT_RETRIES_EXHAUSTED):
                 raise
             return f"Could not generate a valid surface: {exc.__cause__}"

@@ -129,10 +129,13 @@ def _layout_call(info, components):
     )
 
 
-def _room_model(generator, room_data=DATA):
-    """One function model for both agents: the room agent calls
-    'generate_a2ui' and then answers; the generating agent, the only one
-    offered an output tool, is answered by 'generator'."""
+def _calling_model(generator, data=DATA):
+    """One function model for both agents
+
+    The calling agent calls 'generate_a2ui' and then answers. 'generator'
+    answers the generating agent, which is the only one offered an output
+    tool.
+    """
 
     def respond(messages, info):
         if info.output_tools:
@@ -146,7 +149,7 @@ def _room_model(generator, room_data=DATA):
             parts=[
                 ai_messages.ToolCallPart(
                     tool_name="generate_a2ui",
-                    args={"description": "a person card", "data": room_data},
+                    args={"description": "a person card", "data": data},
                     tool_call_id="call1",
                 )
             ]
@@ -203,16 +206,16 @@ def _malformed(info):
 
 def _agent(generator, **kwargs):
     return Agent(
-        _room_model(generator),
+        _calling_model(generator),
         capabilities=[a2ui_capability.A2UICapability(**kwargs)],
     )
 
 
 async def test_generate_a2ui_paints_surface():
     generator = _Generator(_valid)
-    room_data = copy.deepcopy(DATA)
+    data = copy.deepcopy(DATA)
     agent = Agent(
-        _room_model(generator, room_data=room_data),
+        _calling_model(generator, data=data),
         capabilities=[a2ui_capability.A2UICapability()],
     )
 
@@ -226,13 +229,13 @@ async def test_generate_a2ui_paints_surface():
         soliplex_a2ui.surface_event("call1", exp_operations)
     ]
     assert "surface_call1" in part.content
-    # The data model is the room agent's data, and the room agent's own
-    # copy is left as it was.
+    # The data model holds the calling agent's data, and the calling
+    # agent's copy is unchanged.
     (event,) = part.metadata
     assert event.content["a2ui_operations"][2]["updateDataModel"]["value"] == (
         DATA
     )
-    assert room_data == DATA
+    assert data == DATA
     (prompt,) = [
         p
         for p in generator.calls[0][0].parts
@@ -245,7 +248,7 @@ async def test_generate_a2ui_paints_surface():
 async def test_generate_a2ui_prompt_keeps_non_ascii_data():
     generator = _Generator(_valid)
     agent = Agent(
-        _room_model(generator, room_data={"person": {"name": "Γιώργης"}}),
+        _calling_model(generator, data={"person": {"name": "Γιώργης"}}),
         capabilities=[a2ui_capability.A2UICapability()],
     )
 
@@ -259,7 +262,7 @@ async def test_generate_a2ui_prompt_keeps_non_ascii_data():
     assert '{"person": {"name": "Γιώργης"}}' in prompt.content
 
 
-async def test_generate_a2ui_uses_room_model_settings():
+async def test_generate_a2ui_uses_calling_model_settings():
     generator = _Generator(_valid)
 
     await _agent(generator).run(
@@ -280,11 +283,23 @@ async def test_generating_agent_instructions_carry_catalog():
     assert '"TextField"' in request.instructions
 
 
-def test_generating_instructions_explain_agent_actions():
-    """A submit button must send an event to the agent, not open a URL.
+async def test_calling_agent_instructions_explain_user_actions():
+    generator = _Generator(_valid)
+    prefix = soliplex_a2ui.USER_ACTION_PREFIX.rstrip()
 
-    Without this, a live model gave a form's Submit button
-    'openUrl("#submit")', and the click never reached the agent.
+    result = await _agent(generator).run("show Ada")
+
+    calling_request = result.all_messages()[0]
+    assert f'"{prefix}"' in calling_request.instructions
+    generating_request = generator.calls[0][0]
+    assert prefix not in generating_request.instructions
+
+
+def test_generating_instructions_explain_agent_actions():
+    """A submit button sends an event to the agent, not 'openUrl'
+
+    Without this rule, live models give a form's Submit button
+    'openUrl("#submit")', and the click never reaches the agent.
     """
     instructions = a2ui_capability.GENERATING_INSTRUCTIONS
 
@@ -302,7 +317,7 @@ async def test_generate_a2ui_retries_invalid_layout():
     assert part.metadata is not None
     # The second attempt is told what the validator rejected.
     assert "Missing root component" in str(generator.calls[1][-1])
-    # room: call + answer; generating agent: two attempts
+    # calling agent: call + answer, generating agent: two attempts
     assert result.usage.requests == 4
 
 
@@ -352,32 +367,32 @@ async def test_generate_a2ui_respects_usage_limits():
             usage_limits=ai_usage.UsageLimits(request_limit=2),
         )
 
-    # The room agent's first request plus one generating request reach
-    # the limit; the next generating request is refused.
+    # The calling agent's first request and one generating request reach
+    # the limit. The next generating request is refused.
     assert len(generator.calls) == 1
 
 
 async def test_generate_a2ui_uses_configured_model():
-    room_generator = _Generator()
+    calling_generator = _Generator()
     generator = _Generator(_valid)
     capability = a2ui_capability.A2UICapability(
         model=ai_function.FunctionModel(generator)
     )
-    agent = Agent(_room_model(room_generator), capabilities=[capability])
+    agent = Agent(_calling_model(calling_generator), capabilities=[capability])
 
     result = await agent.run("show Ada")
 
     assert _tool_return(result).metadata is not None
     assert len(generator.calls) == 1
-    assert room_generator.calls == []
+    assert calling_generator.calls == []
 
 
-async def test_generate_a2ui_configured_model_ignores_room_settings():
+async def test_generate_a2ui_configured_model_ignores_calling_settings():
     generator = _Generator(_valid)
     capability = a2ui_capability.A2UICapability(
         model=ai_function.FunctionModel(generator)
     )
-    agent = Agent(_room_model(_Generator()), capabilities=[capability])
+    agent = Agent(_calling_model(_Generator()), capabilities=[capability])
 
     await agent.run("show Ada", model_settings={"temperature": 0.25})
 
