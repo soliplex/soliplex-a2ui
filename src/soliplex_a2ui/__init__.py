@@ -14,6 +14,7 @@ import typing
 
 from ag_ui import core as agui_core
 
+PROTOCOL_VERSION = "1.0"
 ACTIVITY_TYPE = "a2ui-surface"
 OPERATIONS_KEY = "a2ui_operations"
 BASIC_CATALOG_ID = (

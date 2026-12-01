@@ -12,10 +12,6 @@ import json
 import typing
 
 import pydantic
-from a2ui.core.basic_catalog import BasicCatalog
-from a2ui.core.processing.message_processor import MessageProcessor
-from a2ui.core.processing.message_processor import MessageProcessorOptions
-from a2ui.core.validation.payload_validator import STRICT_VALIDATION
 from pydantic_ai import Agent
 from pydantic_ai import RunContext
 from pydantic_ai import ToolReturn
@@ -25,12 +21,11 @@ from pydantic_ai import models as ai_models
 from pydantic_ai import toolsets as ai_toolsets
 
 import soliplex_a2ui
+from soliplex_a2ui import validation
 
-PROTOCOL_VERSION = "1.0"
 DEFAULT_MAX_RETRIES = 3
 _OUTPUT_RETRIES_EXHAUSTED = "Exceeded maximum output retries"
 
-_CATALOG = BasicCatalog(PROTOCOL_VERSION)
 AGENT_INSTRUCTIONS = (
     "The 'generate_a2ui' tool shows the user an interface: a card, a "
     "list, a form.\n"
@@ -44,7 +39,7 @@ AGENT_INSTRUCTIONS = (
 GENERATING_INSTRUCTIONS = (
     "You design A2UI user interfaces. Given a description and a data "
     "model, return the components of one surface, as a flat list in the "
-    f"A2UI {PROTOCOL_VERSION} format of the catalog below.\n"
+    f"A2UI {soliplex_a2ui.PROTOCOL_VERSION} format of the catalog below.\n"
     "- One component has the id 'root'. Every other component is reached "
     "from it through 'child' or 'children'.\n"
     "- Show values from the data model by binding to them with a JSON "
@@ -63,8 +58,10 @@ GENERATING_INSTRUCTIONS = (
     '"context" binds each value to send to the agent, e.g. '
     '{"title": {"@path": "/title"}}. The click reaches the agent with '
     'those values. Use "openUrl" only to open a real web address.\n'
+    '- Bindings use "@path", never "path", and function calls use "@call", '
+    'never "call".\n'
     "- Use only the components and properties defined in the catalog.\n\n"
-    f"Catalog:\n{json.dumps(_CATALOG.to_json())}"
+    f"Catalog:\n{json.dumps(validation.CATALOG.to_json())}"
 )
 
 
@@ -92,7 +89,7 @@ def surface_operations(
 
     def message(kind: str, **body) -> dict[str, typing.Any]:
         return {
-            "version": PROTOCOL_VERSION,
+            "version": soliplex_a2ui.PROTOCOL_VERSION,
             kind: {"surfaceId": surface_id, **body},
         }
 
@@ -101,16 +98,6 @@ def surface_operations(
         message("updateComponents", components=components),
         message("updateDataModel", path="/", value=data),
     ]
-
-
-def validation_errors(operations: list[dict[str, typing.Any]]) -> list[str]:
-    """Messages describing why a renderer would reject the operations"""
-    processor = MessageProcessor(
-        catalogs=[_CATALOG],
-        options=MessageProcessorOptions(validation_config=STRICT_VALIDATION),
-    )
-    errors = processor.process_messages_with_errors(operations)
-    return [error["error"]["message"] for error in errors]
 
 
 @dataclasses.dataclass
@@ -178,7 +165,7 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
             operations = surface_operations(
                 surface_id, layout.components, data
             )
-            errors = validation_errors(operations)
+            errors = validation.validation_errors(operations)
             if errors:
                 raise ai_exc.ModelRetry("\n".join(errors))
             return layout

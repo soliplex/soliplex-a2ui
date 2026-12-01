@@ -59,62 +59,8 @@ def test_surface_operations():
     ]
 
 
-def test_validation_errors_accepts_valid_surface():
-    operations = a2ui_capability.surface_operations(
-        SURFACE_ID, VALID_COMPONENTS, DATA
-    )
-
-    assert a2ui_capability.validation_errors(operations) == []
-
-
-def _unknown_component(cs):
-    cs[2]["component"] = "Marquee"
-
-
-def _missing_required(cs):
-    del cs[2]["text"]
-
-
-def _wrong_type(cs):
-    cs[2]["text"] = 42
-
-
-def _duplicate_id(cs):
-    cs[3]["id"] = "title"
-
-
 def _no_root(cs):
     cs[0]["id"] = "card"
-
-
-def _dangling_child(cs):
-    cs[1]["children"].append("missing")
-
-
-def _cycle(cs):
-    cs[1]["children"].append("root")
-
-
-@pytest.mark.parametrize(
-    "mutate, expected",
-    [
-        (_unknown_component, "Marquee"),
-        (_missing_required, "'text' is a required property"),
-        (_wrong_type, "Expected string"),
-        (_duplicate_id, "Duplicate component ID"),
-        (_no_root, "Missing root component"),
-        (_dangling_child, "Dangling reference"),
-        (_cycle, "Circular reference"),
-    ],
-)
-def test_validation_errors_rejects(mutate, expected):
-    operations = a2ui_capability.surface_operations(
-        SURFACE_ID, _components(mutate), DATA
-    )
-
-    (error,) = a2ui_capability.validation_errors(operations)
-
-    assert expected in error
 
 
 def _layout_call(info, components):
