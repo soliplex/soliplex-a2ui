@@ -17,6 +17,7 @@ from pydantic_ai import RunContext
 from pydantic_ai import ToolReturn
 from pydantic_ai import capabilities as ai_capabilities
 from pydantic_ai import exceptions as ai_exc
+from pydantic_ai import messages as ai_messages
 from pydantic_ai import models as ai_models
 from pydantic_ai import toolsets as ai_toolsets
 
@@ -25,16 +26,40 @@ from soliplex_a2ui import validation
 
 DEFAULT_MAX_RETRIES = 3
 _OUTPUT_RETRIES_EXHAUSTED = "Exceeded maximum output retries"
+SURFACE_ID_PREFIX = "ui-"
+
+
+def placement_fence(surface_id: str) -> str:
+    """The fenced block that places a surface in an agent's reply"""
+    return f"```{soliplex_a2ui.PLACEMENT_FENCE_LANGUAGE}\n{surface_id}\n```"
+
 
 AGENT_INSTRUCTIONS = (
-    "The 'generate_a2ui' tool shows the user an interface: a card, a "
-    "list, a form.\n"
+    "The 'generate_a2ui' tool shows the user an interface inside your "
+    "reply. Use it:\n"
+    "- to show what markdown cannot, such as content split across tabs, "
+    "or cards that carry images and buttons;\n"
+    "- on your own initiative, to offer a short form when a few choices "
+    "(checkboxes, toggles, a pick from a list) would tell you what you "
+    "need to answer well. Keep it to a handful of questions, and tell the "
+    "user they can also just reply in text;\n"
+    "- whenever the user asks for an interface.\n"
+    "Never use it for what markdown can show: tables, lists, headings, "
+    "code and prose. A comparison laid out in rows and columns is a "
+    "markdown table, not an interface.\n\n"
+    "Call the tool before writing the part of your reply around it. Its "
+    f"result names the surface, e.g. '{SURFACE_ID_PREFIX}1'. To place the "
+    "surface in your reply, write these lines on their own where it "
+    f"belongs:\n{placement_fence(f'{SURFACE_ID_PREFIX}1')}\n"
+    "Place each surface once. A surface you do not place shows after "
+    "your reply.\n\n"
     "When the user acts on an interface, for instance by pressing a "
     "button, you receive a user message starting with "
     f'"{soliplex_a2ui.USER_ACTION_PREFIX.rstrip()}", followed by JSON. '
     "In it, 'name' is the action, 'surfaceId' is the surface it came "
     "from, and 'context' holds the submitted values. Treat it as the "
-    "user's answer to that surface."
+    "user's answer to that surface. A reply typed in text answers a form "
+    "just as well, and a form never asks the user for permission."
 )
 EXAMPLE_DESCRIPTION = (
     "A shopping list: its title, each item with a Remove button, and a "
@@ -165,6 +190,35 @@ def surface_operations(
     ]
 
 
+def surface_id_for(
+    messages: typing.Sequence[ai_messages.ModelMessage],
+    tool_name: str,
+    tool_call_id: str,
+) -> str:
+    """The short, thread-unique id of the surface one tool call shows
+
+    Surfaces are numbered in the order of the calls to 'tool_name' in
+    'messages', which hold the thread's earlier runs when the client sends
+    its history. A call missing from them takes the next number.
+    """
+    call_ids: list[str] = []
+    for message in messages:
+        if not isinstance(message, ai_messages.ModelResponse):
+            continue
+        for part in message.parts:
+            if (
+                isinstance(part, ai_messages.ToolCallPart)
+                and part.tool_name == tool_name
+                and part.tool_call_id not in call_ids
+            ):
+                call_ids.append(part.tool_call_id)
+    if tool_call_id in call_ids:
+        number = call_ids.index(tool_call_id) + 1
+    else:
+        number = len(call_ids) + 1
+    return f"{SURFACE_ID_PREFIX}{number}"
+
+
 @dataclasses.dataclass
 class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
     """Give an agent a 'generate_a2ui' tool that shows a surface
@@ -187,7 +241,8 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
             description: str,
             data: dict[str, typing.Any],
         ) -> ToolReturn | str:
-            """Show the user an interface: a card, a list, a form, ...
+            """Show the user an interface inside your reply: a comparison,
+            a card, a short form, ...
 
             Args:
                 description: What the interface shows and how it is laid
@@ -216,7 +271,9 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
         data: dict[str, typing.Any],
     ) -> ToolReturn | str:
         assert ctx.tool_call_id is not None
-        surface_id = f"surface_{ctx.tool_call_id}"
+        surface_id = surface_id_for(
+            ctx.messages, ctx.tool_name or "generate_a2ui", ctx.tool_call_id
+        )
 
         agent = Agent(
             self._generating_model(ctx),
@@ -261,7 +318,10 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
         )
         return ToolReturn(
             return_value=(
-                f"Showed surface '{surface_id}' to the user. Their "
+                f"Showed surface '{surface_id}' to the user. To place it "
+                "in your reply, write these lines on their own where it "
+                f"belongs:\n{placement_fence(surface_id)}\n"
+                "Otherwise it shows after your reply. The user's "
                 "interaction with it arrives as an 'A2UI user action' "
                 "message."
             ),

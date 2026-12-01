@@ -45,6 +45,39 @@ agent = Agent("openai:gpt-5", capabilities=[A2UICapability()])
 - The calling agent's instructions explain the `A2UI user action:`
   message that a click sends. `apply_user_action` writes that message,
   and the host must call it on every run's input.
+- The calling agent's instructions say when to show a surface:
+  - for what markdown cannot show, such as tabs or cards with images and
+    buttons, and never for a table, a list or code;
+  - for a short form the agent offers on its own initiative, to narrow
+    down what it needs;
+  - whenever the user asks for one.
+
+  A reply typed in text answers a form just as well.
+
+### Placement
+
+Each surface's id is short and unique in its thread: `ui-1`, `ui-2`, and
+so on, in the order of the thread's `generate_a2ui` calls. The tool's
+result names it, and the agent places the surface in its reply with a
+fenced block in the `a2ui` language (`PLACEMENT_FENCE_LANGUAGE`):
+
+````markdown
+Here are the options:
+
+```a2ui
+ui-2
+```
+
+Pick the ones that apply.
+````
+
+A client draws the surface where the fence is, and draws a surface that
+no fence places after the reply.
+
+The numbering counts the calls in the messages the client sends, so it is
+unique only when the client sends its tool calls with its history, as the
+harness does. A client that sends text only gets `ui-1` again in every
+run.
 
 ## Web harness
 
