@@ -36,6 +36,67 @@ AGENT_INSTRUCTIONS = (
     "from, and 'context' holds the submitted values. Treat it as the "
     "user's answer to that surface."
 )
+EXAMPLE_DESCRIPTION = (
+    "A shopping list: its title, each item with a Remove button, and a "
+    "field with an Add button for a new item."
+)
+EXAMPLE_DATA = {"title": "Groceries", "items": [{"name": "Milk"}]}
+EXAMPLE_COMPONENTS = [
+    {"id": "root", "component": "Card", "child": "body"},
+    {
+        "id": "body",
+        "component": "Column",
+        "children": ["title", "items", "new_item", "add"],
+    },
+    {"id": "title", "component": "Text", "text": {"@path": "/title"}},
+    {
+        "id": "items",
+        "component": "List",
+        "children": {"path": "/items", "componentId": "item"},
+    },
+    {"id": "item", "component": "Row", "children": ["name", "remove"]},
+    {"id": "name", "component": "Text", "text": {"@path": "name"}},
+    {
+        "id": "remove",
+        "component": "Button",
+        "child": "remove_label",
+        "action": {
+            "event": {"name": "remove", "context": {"name": {"@path": "name"}}}
+        },
+    },
+    {"id": "remove_label", "component": "Text", "text": "Remove"},
+    {
+        "id": "new_item",
+        "component": "TextField",
+        "label": "New item",
+        "value": {"@path": "/new_item"},
+    },
+    {
+        "id": "add",
+        "component": "Button",
+        "child": "add_label",
+        "action": {
+            "event": {
+                "name": "add",
+                "context": {"name": {"@path": "/new_item"}},
+            }
+        },
+    },
+    {"id": "add_label", "component": "Text", "text": "Add"},
+]
+
+
+def _catalog_for_prompt() -> dict[str, typing.Any]:
+    """The catalog without the examples in its instructions
+
+    Those examples are A2UI messages, not the components list the
+    generating agent answers with.
+    """
+    catalog = validation.CATALOG.to_json()
+    guidelines = catalog["instructions"].split("## Examples")[0]
+    return {**catalog, "instructions": guidelines.rstrip()}
+
+
 GENERATING_INSTRUCTIONS = (
     "You design A2UI user interfaces. Given a description and a data "
     "model, return the components of one surface, as a flat list in the "
@@ -61,7 +122,11 @@ GENERATING_INSTRUCTIONS = (
     '- Bindings use "@path", never "path", and function calls use "@call", '
     'never "call".\n'
     "- Use only the components and properties defined in the catalog.\n\n"
-    f"Catalog:\n{json.dumps(validation.CATALOG.to_json())}"
+    "An example of the shape, not of your task.\n"
+    f"{EXAMPLE_DESCRIPTION}\n\n"
+    f"Data model:\n{json.dumps(EXAMPLE_DATA)}\n\n"
+    f"Answer:\n{json.dumps({'components': EXAMPLE_COMPONENTS})}\n\n"
+    f"Catalog:\n{json.dumps(_catalog_for_prompt())}"
 )
 
 

@@ -11,6 +11,7 @@ from pydantic_ai.models import function as ai_function
 
 import soliplex_a2ui
 from soliplex_a2ui import capability as a2ui_capability
+from soliplex_a2ui import validation
 
 SURFACE_ID = "surface_s1"
 DATA = {"person": {"name": "Ada", "tags": ["x"]}, "note": None}
@@ -353,3 +354,30 @@ def test_generating_model_requires_request_response_model():
 
     with pytest.raises(a2ui_capability.NoGeneratingModel):
         capability._generating_model(ctx)  # ty: ignore[invalid-argument-type]
+
+
+def test_generating_instructions_keep_catalog_guidelines_not_its_examples():
+    instructions = a2ui_capability.GENERATING_INSTRUCTIONS
+
+    assert "## Catalog Guidelines" in instructions
+    assert "## Examples" not in instructions
+    assert "createSurface" not in instructions
+
+
+def test_generating_instructions_hold_an_example_in_the_output_shape():
+    instructions = a2ui_capability.GENERATING_INSTRUCTIONS
+    answer = {"components": a2ui_capability.EXAMPLE_COMPONENTS}
+
+    assert a2ui_capability.EXAMPLE_DESCRIPTION in instructions
+    assert json.dumps(a2ui_capability.EXAMPLE_DATA) in instructions
+    assert json.dumps(answer) in instructions
+
+
+def test_the_example_is_a_valid_surface():
+    operations = a2ui_capability.surface_operations(
+        "example",
+        a2ui_capability.EXAMPLE_COMPONENTS,
+        a2ui_capability.EXAMPLE_DATA,
+    )
+
+    assert validation.validation_errors(operations) == []
