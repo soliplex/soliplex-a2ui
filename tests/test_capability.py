@@ -170,12 +170,12 @@ async def test_generate_a2ui_paints_surface():
 
     part = _tool_return(result)
     exp_operations = a2ui_capability.surface_operations(
-        "surface_call1", VALID_COMPONENTS, DATA
+        "ui-1", VALID_COMPONENTS, DATA
     )
     assert part.metadata == [
         soliplex_a2ui.surface_event("call1", exp_operations)
     ]
-    assert "surface_call1" in part.content
+    assert a2ui_capability.placement_fence("ui-1") in part.content
     # The data model holds the calling agent's data, and the calling
     # agent's copy is unchanged.
     (event,) = part.metadata
@@ -381,3 +381,140 @@ def test_the_example_is_a_valid_surface():
     )
 
     assert validation.validation_errors(operations) == []
+
+
+def _surface_ids(result):
+    return [
+        event.content["a2ui_operations"][0]["createSurface"]["surfaceId"]
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ai_messages.ToolReturnPart) and part.metadata
+        for event in part.metadata
+    ]
+
+
+def _earlier_call(tool_name, tool_call_id):
+    return [
+        ai_messages.ModelRequest(
+            parts=[ai_messages.UserPromptPart(content="earlier")]
+        ),
+        ai_messages.ModelResponse(
+            parts=[
+                ai_messages.ToolCallPart(
+                    tool_name=tool_name,
+                    args={"description": "x", "data": {}},
+                    tool_call_id=tool_call_id,
+                )
+            ]
+        ),
+        ai_messages.ModelRequest(
+            parts=[
+                ai_messages.ToolReturnPart(
+                    tool_name=tool_name,
+                    content="shown",
+                    tool_call_id=tool_call_id,
+                )
+            ]
+        ),
+        ai_messages.ModelResponse(parts=[ai_messages.TextPart("ok")]),
+    ]
+
+
+async def test_generate_a2ui_numbers_surfaces_after_the_threads_earlier_ones():
+    agent = _agent(_Generator(_valid))
+    history = [
+        *_earlier_call("generate_a2ui", "earlier"),
+        *_earlier_call("search", "other"),
+    ]
+
+    result = await agent.run("show Ada", message_history=history)
+
+    assert _surface_ids(result) == ["ui-2"]
+    (part,) = [
+        part
+        for message in result.new_messages()
+        for part in message.parts
+        if isinstance(part, ai_messages.ToolReturnPart)
+    ]
+    assert a2ui_capability.placement_fence("ui-2") in part.content
+
+
+async def test_generate_a2ui_numbers_parallel_calls_in_order():
+    def respond(messages, info):
+        if info.output_tools:
+            return _valid(info)
+        if isinstance(messages[-1].parts[-1], ai_messages.ToolReturnPart):
+            return ai_messages.ModelResponse(
+                parts=[ai_messages.TextPart(content="done")]
+            )
+        return ai_messages.ModelResponse(
+            parts=[
+                ai_messages.ToolCallPart(
+                    tool_name="generate_a2ui",
+                    args={"description": "a person card", "data": DATA},
+                    tool_call_id=tool_call_id,
+                )
+                for tool_call_id in ("first", "second")
+            ]
+        )
+
+    agent = Agent(
+        ai_function.FunctionModel(respond),
+        capabilities=[a2ui_capability.A2UICapability()],
+    )
+
+    result = await agent.run("show two")
+
+    assert sorted(_surface_ids(result)) == ["ui-1", "ui-2"]
+    by_call = {
+        event.message_id: event.content["a2ui_operations"][0]["createSurface"][
+            "surfaceId"
+        ]
+        for message in result.all_messages()
+        for part in message.parts
+        if isinstance(part, ai_messages.ToolReturnPart) and part.metadata
+        for event in part.metadata
+    }
+    assert by_call == {
+        "a2ui-surface-first": "ui-1",
+        "a2ui-surface-second": "ui-2",
+    }
+
+
+def test_surface_id_for_a_call_missing_from_the_messages_takes_the_next():
+    messages = _earlier_call("generate_a2ui", "earlier")
+
+    found = a2ui_capability.surface_id_for(messages, "generate_a2ui", "new")
+
+    assert found == "ui-2"
+
+
+def test_surface_id_for_counts_a_repeated_call_once():
+    messages = [
+        *_earlier_call("generate_a2ui", "earlier"),
+        *_earlier_call("generate_a2ui", "earlier"),
+        *_earlier_call("generate_a2ui", "later"),
+    ]
+
+    found = a2ui_capability.surface_id_for(messages, "generate_a2ui", "later")
+
+    assert found == "ui-2"
+
+
+def test_placement_fence():
+    assert a2ui_capability.placement_fence("ui-3") == "```a2ui\nui-3\n```"
+
+
+def test_calling_agent_instructions_set_the_policy_and_placement():
+    instructions = a2ui_capability.AGENT_INSTRUCTIONS
+
+    # When to use the tool, and when markdown is enough.
+    assert "on your own initiative" in instructions
+    assert "whenever the user asks for an interface" in instructions
+    assert "Never use it for what markdown can show: tables" in instructions
+    assert "markdown table, not an interface" in instructions
+    # A form never stands between the user and a typed answer.
+    assert "reply in text" in instructions
+    assert "never asks the user for permission" in instructions
+    # How to place a surface.
+    assert a2ui_capability.placement_fence("ui-1") in instructions

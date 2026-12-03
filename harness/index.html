@@ -130,6 +130,7 @@ async function streamRun(runId, body) {
   const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let current = null;
+  const calls = {};
   for (;;) {
     const {value, done} = await reader.read();
     if (done) break;
@@ -159,8 +160,23 @@ async function streamRun(runId, body) {
       if (ev.type === "REASONING_START") setStatus("thinking…");
       if (ev.type === "TOOL_CALL_START") {
         setStatus(TOOL_LABELS[ev.toolCallName] ?? `running ${ev.toolCallName}…`);
+        calls[ev.toolCallId] = {name: ev.toolCallName, args: ""};
       }
-      if (ev.type === "TOOL_CALL_RESULT") setStatus("waiting for the model…");
+      // The history keeps tool calls and their results, as the server
+      // numbers a thread's surfaces by its earlier generate_a2ui calls.
+      if (ev.type === "TOOL_CALL_ARGS" && calls[ev.toolCallId]) calls[ev.toolCallId].args += ev.delta;
+      if (ev.type === "TOOL_CALL_END" && calls[ev.toolCallId]) {
+        const call = calls[ev.toolCallId];
+        delete calls[ev.toolCallId];
+        history.push({
+          id: crypto.randomUUID(), role: "assistant",
+          toolCalls: [{id: ev.toolCallId, type: "function", function: {name: call.name, arguments: call.args}}],
+        });
+      }
+      if (ev.type === "TOOL_CALL_RESULT") {
+        setStatus("waiting for the model…");
+        history.push({id: ev.messageId, role: "tool", toolCallId: ev.toolCallId, content: ev.content});
+      }
       if (ev.type === "TEXT_MESSAGE_START") setStatus("writing…");
     }
   }

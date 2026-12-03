@@ -23,6 +23,9 @@ BASIC_CATALOG_ID = (
 USER_ACTION_PREFIX = "A2UI user action:\n"
 # Clients recognise action messages by this name, and may hide them.
 USER_ACTION_NAME_PREFIX = "a2ui_action_context_"
+# An agent places a surface in its reply with a fenced block in this
+# language whose only line is the surface's id.
+PLACEMENT_FENCE_LANGUAGE = "a2ui"
 
 
 def surface_event(
