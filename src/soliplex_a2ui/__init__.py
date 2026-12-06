@@ -12,6 +12,7 @@ import hashlib
 import json
 import typing
 
+import pydantic
 from ag_ui import core as agui_core
 
 PROTOCOL_VERSION = "1.0"
@@ -25,6 +26,12 @@ USER_ACTION_PREFIX = "A2UI user action:\n"
 USER_ACTION_NAME_PREFIX = "a2ui_action_context_"
 
 
+class SurfaceLayout(pydantic.BaseModel):
+    components: list[dict[str, typing.Any]] = pydantic.Field(
+        description="The surface's components, a flat list including 'root'",
+    )
+
+
 def surface_event(
     tool_call_id: str,
     operations: list[dict[str, typing.Any]],
@@ -36,6 +43,26 @@ def surface_event(
         content={OPERATIONS_KEY: operations},
         replace=True,
     )
+
+
+def surface_operations(
+    surface_id: str,
+    components: list[dict[str, typing.Any]],
+    data: dict[str, typing.Any],
+) -> list[dict[str, typing.Any]]:
+    """The A2UI messages that create one surface with its data model"""
+
+    def message(kind: str, **body) -> dict[str, typing.Any]:
+        return {
+            "version": PROTOCOL_VERSION,
+            kind: {"surfaceId": surface_id, **body},
+        }
+
+    return [
+        message("createSurface", catalogId=BASIC_CATALOG_ID),
+        message("updateComponents", components=components),
+        message("updateDataModel", path="/", value=data),
+    ]
 
 
 def apply_user_action(

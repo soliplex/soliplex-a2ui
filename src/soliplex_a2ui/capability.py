@@ -11,10 +11,7 @@ import dataclasses
 import json
 import typing
 
-import pydantic
-from pydantic_ai import Agent
-from pydantic_ai import RunContext
-from pydantic_ai import ToolReturn
+import pydantic_ai
 from pydantic_ai import capabilities as ai_capabilities
 from pydantic_ai import exceptions as ai_exc
 from pydantic_ai import models as ai_models
@@ -139,32 +136,6 @@ class NoGeneratingModel(ai_exc.UserError):
         )
 
 
-class SurfaceLayout(pydantic.BaseModel):
-    components: list[dict[str, typing.Any]] = pydantic.Field(
-        description="The surface's components, a flat list including 'root'",
-    )
-
-
-def surface_operations(
-    surface_id: str,
-    components: list[dict[str, typing.Any]],
-    data: dict[str, typing.Any],
-) -> list[dict[str, typing.Any]]:
-    """The A2UI messages that create one surface with its data model"""
-
-    def message(kind: str, **body) -> dict[str, typing.Any]:
-        return {
-            "version": soliplex_a2ui.PROTOCOL_VERSION,
-            kind: {"surfaceId": surface_id, **body},
-        }
-
-    return [
-        message("createSurface", catalogId=soliplex_a2ui.BASIC_CATALOG_ID),
-        message("updateComponents", components=components),
-        message("updateDataModel", path="/", value=data),
-    ]
-
-
 @dataclasses.dataclass
 class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
     """Give an agent a 'generate_a2ui' tool that shows a surface
@@ -183,10 +154,10 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
 
     def get_toolset(self) -> ai_toolsets.FunctionToolset[typing.Any]:
         async def generate_a2ui(
-            ctx: RunContext[typing.Any],
+            ctx: pydantic_ai.RunContext[typing.Any],
             description: str,
             data: dict[str, typing.Any],
-        ) -> ToolReturn | str:
+        ) -> pydantic_ai.ToolReturn | str:
             """Show the user an interface: a card, a list, a form, ...
 
             Args:
@@ -201,7 +172,7 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
         return ai_toolsets.FunctionToolset([generate_a2ui])
 
     def _generating_model(
-        self, ctx: RunContext[typing.Any]
+        self, ctx: pydantic_ai.RunContext[typing.Any]
     ) -> ai_models.Model | str:
         if self.model is not None:
             return self.model
@@ -211,23 +182,25 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
 
     async def _generate(
         self,
-        ctx: RunContext[typing.Any],
+        ctx: pydantic_ai.RunContext[typing.Any],
         description: str,
         data: dict[str, typing.Any],
-    ) -> ToolReturn | str:
+    ) -> pydantic_ai.ToolReturn | str:
         assert ctx.tool_call_id is not None
         surface_id = f"surface_{ctx.tool_call_id}"
 
-        agent = Agent(
+        agent = pydantic_ai.Agent(
             self._generating_model(ctx),
-            output_type=SurfaceLayout,
+            output_type=soliplex_a2ui.SurfaceLayout,
             instructions=GENERATING_INSTRUCTIONS,
             retries=self.max_retries,
         )
 
         @agent.output_validator
-        def check(layout: SurfaceLayout) -> SurfaceLayout:
-            operations = surface_operations(
+        def check(
+            layout: soliplex_a2ui.SurfaceLayout,
+        ) -> soliplex_a2ui.SurfaceLayout:
+            operations = soliplex_a2ui.surface_operations(
                 surface_id, layout.components, data
             )
             errors = validation.validation_errors(operations)
@@ -256,10 +229,10 @@ class A2UICapability(ai_capabilities.AbstractCapability[typing.Any]):
                 raise
             return f"Could not generate a valid surface: {exc.__cause__}"
 
-        operations = surface_operations(
+        operations = soliplex_a2ui.surface_operations(
             surface_id, result.output.components, data
         )
-        return ToolReturn(
+        return pydantic_ai.ToolReturn(
             return_value=(
                 f"Showed surface '{surface_id}' to the user. Their "
                 "interaction with it arrives as an 'A2UI user action' "

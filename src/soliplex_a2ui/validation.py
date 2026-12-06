@@ -10,23 +10,24 @@ from __future__ import annotations
 import re
 import typing
 
-from a2ui.core.basic_catalog import BasicCatalog
-from a2ui.core.processing.message_processor import MessageProcessor
-from a2ui.core.processing.message_processor import MessageProcessorOptions
-from a2ui.core.validation.payload_validator import STRICT_VALIDATION
+from a2ui.core import basic_catalog as a2ui_basic_catalog
+from a2ui.core.processing import message_processor as a2ui_message_processor
+from a2ui.core.validation import payload_validator as a2ui_payload_validator
 
 import soliplex_a2ui
 
-CATALOG = BasicCatalog(soliplex_a2ui.PROTOCOL_VERSION)
+CATALOG = a2ui_basic_catalog.BasicCatalog(soliplex_a2ui.PROTOCOL_VERSION)
 
 Components = list[dict[str, typing.Any]]
 
 
 def validation_errors(operations: list[dict[str, typing.Any]]) -> list[str]:
     """Messages describing why a renderer would reject the operations"""
-    processor = MessageProcessor(
+    processor = a2ui_message_processor.MessageProcessor(
         catalogs=[CATALOG],
-        options=MessageProcessorOptions(validation_config=STRICT_VALIDATION),
+        options=a2ui_message_processor.MessageProcessorOptions(
+            validation_config=a2ui_payload_validator.STRICT_VALIDATION,
+        ),
     )
     components = _components(operations)
     by_id = {c["id"]: c for c in components if isinstance(c.get("id"), str)}

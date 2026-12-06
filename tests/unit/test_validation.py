@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from soliplex_a2ui import capability as a2ui_capability
+import soliplex_a2ui
 from soliplex_a2ui import validation
 
 SURFACE_ID = "surface_s1"
@@ -17,9 +17,7 @@ LABEL = {"id": "l", "component": "Text", "text": "Go"}
 
 
 def _errors(components):
-    operations = a2ui_capability.surface_operations(
-        SURFACE_ID, components, DATA
-    )
+    operations = soliplex_a2ui.surface_operations(SURFACE_ID, components, DATA)
     return validation.validation_errors(operations)
 
 
@@ -452,7 +450,7 @@ def test_a_v09_call_and_the_v09_binding_in_its_args_are_both_rejected():
     ids=["no list", "not a component", "no update"],
 )
 def test_malformed_operations_are_reported_not_raised(update):
-    operations = a2ui_capability.surface_operations(SURFACE_ID, [], DATA)
+    operations = soliplex_a2ui.surface_operations(SURFACE_ID, [], DATA)
     operations[1]["updateComponents"] = update
 
     assert validation.validation_errors(operations)

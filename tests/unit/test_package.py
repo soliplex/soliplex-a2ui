@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 
+import _surface
 import pytest
 from ag_ui import core as agui_core
 
@@ -55,6 +56,37 @@ def test_surface_event():
         content={"a2ui_operations": OPERATIONS},
         replace=True,
     )
+
+
+def test_surface_operations():
+    found = soliplex_a2ui.surface_operations(
+        _surface.SURFACE_ID, _surface.VALID_COMPONENTS, _surface.DATA
+    )
+
+    assert found == [
+        {
+            "version": "1.0",
+            "createSurface": {
+                "surfaceId": _surface.SURFACE_ID,
+                "catalogId": soliplex_a2ui.BASIC_CATALOG_ID,
+            },
+        },
+        {
+            "version": "1.0",
+            "updateComponents": {
+                "surfaceId": _surface.SURFACE_ID,
+                "components": _surface.VALID_COMPONENTS,
+            },
+        },
+        {
+            "version": "1.0",
+            "updateDataModel": {
+                "surfaceId": _surface.SURFACE_ID,
+                "path": "/",
+                "value": _surface.DATA,
+            },
+        },
+    ]
 
 
 def test_apply_user_action_appends_user_message():
