@@ -7,8 +7,10 @@ id: "soliplex-a2ui-example"
 
 meta:
   agent_capability_types:
+    # NOTE:  requires 'soliplex >= 0.95'.
     - "soliplex_a2ui.capability.A2UICapability"
   run_input_fixups:
+    # NOTE:  requires 'soliplex >= 0.95'.
     - func: "soliplex_a2ui.apply_user_action"
 
 secrets:
