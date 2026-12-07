@@ -9,10 +9,14 @@ The payloads follow `@ag-ui/a2ui-middleware`:
   event that carries a surface's A2UI operations to the client. Its
   activity type is `a2ui-surface`. A tool returns it in
   `ToolReturn.metadata`.
-- `apply_user_action(run_input)` appends the user action in
-  `forwardedProps.a2uiAction.userAction` to the run's messages as a user
-  message named `a2ui_action_context_<hash of the run id>`. When the
-  messages already hold that message, it returns the run input unchanged.
+- `surface_operations(surface_id, components, data)` builds the A2UI
+  messages that create one surface with its data model.
+- `apply_user_action(*, run_input, request, agent_deps)` appends the user
+  action in `forwardedProps.a2uiAction.userAction` to the run's messages
+  as a user message named `a2ui_action_context_<hash of the run id>`.
+  When the messages already hold that message, it returns the run input
+  unchanged. Its signature is soliplex's run-input fixup, and it ignores
+  `request` and `agent_deps`.
 
 ## Capability
 
@@ -46,6 +50,43 @@ agent = Agent("openai:gpt-5", capabilities=[A2UICapability()])
   message that a click sends. `apply_user_action` writes that message,
   and the host must call it on every run's input.
 
+## Soliplex
+
+A soliplex installation registers the capability and the fixup in its
+metaconfig. `run_input_fixups` needs a soliplex with soliplex/soliplex#1603.
+
+```yaml
+meta:
+  agent_capability_types:
+    - "soliplex_a2ui.capability.A2UICapability"
+  run_input_fixups:
+    - func: "soliplex_a2ui.apply_user_action"
+```
+
+A room then lists `A2UICapability` under `agent.capabilities`. A tool
+that builds its own surface returns `surface_event(tool_call_id,
+operations)` in `ToolReturn.metadata` and needs only the fixup.
+
+## Example installation
+
+`example/` is a soliplex installation with both entries, on Ollama's
+`inkling-2-mini:latest`:
+
+- `rooms/a2ui`: the `soliplex_a2ui.examples.name_form` tool shows a form
+  asking for the user's name, and the agent greets the user by the
+  submitted name.
+- `rooms/a2ui_generate`: `A2UICapability` generates cards, tables and
+  forms.
+
+In a soliplex checkout, install this package into its environment, then
+serve the example:
+
+```bash
+uv pip install <path to soliplex-a2ui>
+OLLAMA_BASE_URL=http://localhost:11434 \
+    uv run soliplex-cli serve <path to>/example --no-auth-mode
+```
+
 ## Web harness
 
 `harness/index.html` is a single page that chats with a soliplex room and
@@ -54,7 +95,7 @@ a surface starts the next run with the action in `forwardedProps`. It is a
 test client, not part of the package.
 
 ```bash
-uv run soliplex-cli serve <installation.yaml> --no-auth-mode   # in soliplex
+uv run soliplex-cli serve <path to>/example --no-auth-mode   # in soliplex
 python -m http.server 8001 --directory harness
 ```
 

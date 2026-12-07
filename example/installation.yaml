@@ -1,0 +1,40 @@
+# A soliplex installation with A2UI enabled.
+#
+#   OLLAMA_BASE_URL=http://localhost:11434 \
+#       soliplex-cli serve example --no-auth-mode
+
+id: "soliplex-a2ui-example"
+
+meta:
+  agent_capability_types:
+    # NOTE:  requires 'soliplex >= 0.95'.
+    - "soliplex_a2ui.capability.A2UICapability"
+  run_input_fixups:
+    # NOTE:  requires 'soliplex >= 0.95'.
+    - func: "soliplex_a2ui.apply_user_action"
+
+secrets:
+  - secret_name: "URL_SAFE_TOKEN_SECRET"
+    sources:
+      - kind: "env_var"
+        env_var_name: "SOLIPLEX_URL_SAFE_TOKEN_SECRET"
+      - kind: "random_chars"
+  - secret_name: "SESSION_MIDDLEWARE_TOKEN"
+    sources:
+      - kind: "env_var"
+        env_var_name: "SOLIPLEX_SESSION_MIDDLEWARE_TOKEN"
+      - kind: "random_chars"
+
+environment:
+  - "OLLAMA_BASE_URL"
+
+agent_configs:
+  - id: "default_chat"
+    model_name: "inkling-2-mini:latest"
+
+oidc_paths: []
+
+filesystem_skills_paths: []
+
+room_paths:
+  - "./rooms"
