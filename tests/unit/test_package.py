@@ -89,6 +89,12 @@ def test_surface_operations():
     ]
 
 
+# Values for parameters required by the protocol, but unused by
+# 'apply_user_action'
+_REQUEST = object()
+_AGENT_DEPS = object()
+
+
 def test_apply_user_action_appends_user_message():
     earlier = agui_core.UserMessage(id="m1", content="hello")
     run_input = _run_input(
@@ -96,10 +102,15 @@ def test_apply_user_action_appends_user_message():
         messages=[earlier],
     )
 
-    found = soliplex_a2ui.apply_user_action(run_input)
+    fixed_up = soliplex_a2ui.apply_user_action(
+        run_input=run_input,
+        request=_REQUEST,
+        agent_deps=_AGENT_DEPS,
+    )
 
-    assert found.messages[0] == earlier
-    (_, action_message) = found.messages
+    (already, action_message) = fixed_up.messages
+    assert already == earlier
+    (_, action_message) = fixed_up.messages
     assert action_message.role == "user"
     digest = hashlib.sha256(RUN_ID.encode()).digest()
     assert action_message.id == f"a2ui-action-user-{digest.hex()}"
@@ -120,9 +131,14 @@ def test_apply_user_action_keeps_non_ascii_text():
     action = {"name": "submit", "context": {"name": "Γιώργης"}}
     run_input = _run_input({"a2uiAction": {"userAction": action}})
 
-    (action_message,) = soliplex_a2ui.apply_user_action(run_input).messages
+    fixed_up = soliplex_a2ui.apply_user_action(
+        run_input=run_input,
+        request=_REQUEST,
+        agent_deps=_AGENT_DEPS,
+    )
 
     # What '@ag-ui/a2ui-middleware' sends, through 'JSON.stringify'.
+    (action_message,) = fixed_up.messages
     assert action_message.content == (
         'A2UI user action:\n{"name":"submit","context":{"name":"Γιώργης"}}'
     )
@@ -142,13 +158,28 @@ def test_apply_user_action_keeps_non_ascii_text():
 def test_apply_user_action_without_action(forwarded_props):
     run_input = _run_input(forwarded_props)
 
-    assert soliplex_a2ui.apply_user_action(run_input) is run_input
+    fixed_up = soliplex_a2ui.apply_user_action(
+        run_input=run_input,
+        request=_REQUEST,
+        agent_deps=_AGENT_DEPS,
+    )
+
+    assert fixed_up is run_input
 
 
 @pytest.mark.parametrize("field", ["id", "name"])
 def test_apply_user_action_skips_message_already_sent(field):
     action = {"a2uiAction": {"userAction": USER_ACTION}}
-    sent = soliplex_a2ui.apply_user_action(_run_input(action)).messages[-1]
+    run_input = _run_input(action)
+
+    fixed_up = soliplex_a2ui.apply_user_action(
+        run_input=run_input,
+        request=_REQUEST,
+        agent_deps=_AGENT_DEPS,
+    )
+
+    sent = fixed_up.messages[-1]
+
     assert isinstance(sent, agui_core.UserMessage)
     echoed = agui_core.UserMessage(
         id=sent.id if field == "id" else "client-id",
@@ -157,4 +188,10 @@ def test_apply_user_action_skips_message_already_sent(field):
     )
     run_input = _run_input(action, messages=[echoed])
 
-    assert soliplex_a2ui.apply_user_action(run_input) is run_input
+    not_fixed_up = soliplex_a2ui.apply_user_action(
+        run_input=run_input,
+        request=_REQUEST,
+        agent_deps=_AGENT_DEPS,
+    )
+
+    assert not_fixed_up is run_input

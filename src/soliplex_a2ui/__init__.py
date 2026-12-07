@@ -66,7 +66,10 @@ def surface_operations(
 
 
 def apply_user_action(
+    *,
     run_input: agui_core.RunAgentInput,
+    request: typing.Any,
+    agent_deps: typing.Any,
 ) -> agui_core.RunAgentInput:
     """Append the run's A2UI user action, if any, as a user message
 
