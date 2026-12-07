@@ -53,7 +53,7 @@ agent = Agent("openai:gpt-5", capabilities=[A2UICapability()])
 ## Soliplex
 
 A soliplex installation registers the capability and the fixup in its
-metaconfig:
+metaconfig. `run_input_fixups` needs a soliplex with soliplex/soliplex#1603.
 
 ```yaml
 meta:
@@ -67,6 +67,26 @@ A room then lists `A2UICapability` under `agent.capabilities`. A tool
 that builds its own surface returns `surface_event(tool_call_id,
 operations)` in `ToolReturn.metadata` and needs only the fixup.
 
+## Example installation
+
+`example/` is a soliplex installation with both entries, on Ollama's
+`inkling-2-mini:latest`:
+
+- `rooms/a2ui`: the `soliplex_a2ui.examples.name_form` tool shows a form
+  asking for the user's name, and the agent greets the user by the
+  submitted name.
+- `rooms/a2ui_generate`: `A2UICapability` generates cards, tables and
+  forms.
+
+In a soliplex checkout, install this package into its environment, then
+serve the example:
+
+```bash
+uv pip install <path to soliplex-a2ui>
+OLLAMA_BASE_URL=http://localhost:11434 \
+    uv run soliplex-cli serve <path to>/example --no-auth-mode
+```
+
 ## Web harness
 
 `harness/index.html` is a single page that chats with a soliplex room and
@@ -75,7 +95,7 @@ a surface starts the next run with the action in `forwardedProps`. It is a
 test client, not part of the package.
 
 ```bash
-uv run soliplex-cli serve <installation.yaml> --no-auth-mode   # in soliplex
+uv run soliplex-cli serve <path to>/example --no-auth-mode   # in soliplex
 python -m http.server 8001 --directory harness
 ```
 
