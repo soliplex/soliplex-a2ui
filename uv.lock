@@ -703,7 +703,7 @@ wheels = [
 
 [[package]]
 name = "soliplex-a2ui"
-version = "0.2.0.dev0"
+version = "0.3.0.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "a2ui-core" },
