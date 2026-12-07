@@ -2,6 +2,7 @@ import copy
 import json
 from types import SimpleNamespace
 
+import _surface
 import pytest
 from pydantic_ai import Agent
 from pydantic_ai import exceptions as ai_exc
@@ -13,51 +14,11 @@ import soliplex_a2ui
 from soliplex_a2ui import capability as a2ui_capability
 from soliplex_a2ui import validation
 
-SURFACE_ID = "surface_s1"
-DATA = {"person": {"name": "Ada", "tags": ["x"]}, "note": None}
-VALID_COMPONENTS = [
-    {"id": "root", "component": "Card", "child": "col"},
-    {"id": "col", "component": "Column", "children": ["title", "name"]},
-    {"id": "title", "component": "Text", "text": "Person"},
-    {"id": "name", "component": "Text", "text": {"@path": "/person/name"}},
-]
-
 
 def _components(mutate):
-    components = copy.deepcopy(VALID_COMPONENTS)
+    components = copy.deepcopy(_surface.VALID_COMPONENTS)
     mutate(components)
     return components
-
-
-def test_surface_operations():
-    found = a2ui_capability.surface_operations(
-        SURFACE_ID, VALID_COMPONENTS, DATA
-    )
-
-    assert found == [
-        {
-            "version": "1.0",
-            "createSurface": {
-                "surfaceId": SURFACE_ID,
-                "catalogId": soliplex_a2ui.BASIC_CATALOG_ID,
-            },
-        },
-        {
-            "version": "1.0",
-            "updateComponents": {
-                "surfaceId": SURFACE_ID,
-                "components": VALID_COMPONENTS,
-            },
-        },
-        {
-            "version": "1.0",
-            "updateDataModel": {
-                "surfaceId": SURFACE_ID,
-                "path": "/",
-                "value": DATA,
-            },
-        },
-    ]
 
 
 def _no_root(cs):
@@ -76,7 +37,7 @@ def _layout_call(info, components):
     )
 
 
-def _calling_model(generator, data=DATA):
+def _calling_model(generator, data=_surface.DATA):
     """One function model for both agents
 
     The calling agent calls 'generate_a2ui' and then answers. 'generator'
@@ -132,7 +93,7 @@ class _Generator:
 
 
 def _valid(info):
-    return _layout_call(info, VALID_COMPONENTS)
+    return _layout_call(info, _surface.VALID_COMPONENTS)
 
 
 def _invalid(info):
@@ -160,7 +121,7 @@ def _agent(generator, **kwargs):
 
 async def test_generate_a2ui_paints_surface():
     generator = _Generator(_valid)
-    data = copy.deepcopy(DATA)
+    data = copy.deepcopy(_surface.DATA)
     agent = Agent(
         _calling_model(generator, data=data),
         capabilities=[a2ui_capability.A2UICapability()],
@@ -169,8 +130,8 @@ async def test_generate_a2ui_paints_surface():
     result = await agent.run("show Ada")
 
     part = _tool_return(result)
-    exp_operations = a2ui_capability.surface_operations(
-        "surface_call1", VALID_COMPONENTS, DATA
+    exp_operations = soliplex_a2ui.surface_operations(
+        "surface_call1", _surface.VALID_COMPONENTS, _surface.DATA
     )
     assert part.metadata == [
         soliplex_a2ui.surface_event("call1", exp_operations)
@@ -180,16 +141,16 @@ async def test_generate_a2ui_paints_surface():
     # agent's copy is unchanged.
     (event,) = part.metadata
     assert event.content["a2ui_operations"][2]["updateDataModel"]["value"] == (
-        DATA
+        _surface.DATA
     )
-    assert data == DATA
+    assert data == _surface.DATA
     (prompt,) = [
         p
         for p in generator.calls[0][0].parts
         if isinstance(p, ai_messages.UserPromptPart)
     ]
     assert "a person card" in prompt.content
-    assert json.dumps(DATA) in prompt.content
+    assert json.dumps(_surface.DATA) in prompt.content
 
 
 async def test_generate_a2ui_prompt_keeps_non_ascii_data():
@@ -374,7 +335,7 @@ def test_generating_instructions_hold_an_example_in_the_output_shape():
 
 
 def test_the_example_is_a_valid_surface():
-    operations = a2ui_capability.surface_operations(
+    operations = soliplex_a2ui.surface_operations(
         "example",
         a2ui_capability.EXAMPLE_COMPONENTS,
         a2ui_capability.EXAMPLE_DATA,
